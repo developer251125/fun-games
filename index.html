@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fun Games</title>
+  <meta name="description" content="Small games for Muzammil and friends.">
+  <meta name="theme-color" content="#5b3a8c">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true">
+    <span class="cloud c1">☁️</span>
+    <span class="cloud c2">☁️</span>
+    <span class="cloud c3">☁️</span>
+  </div>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Haris and Muzammil</p>
+      <h1>Fun Games</h1>
+      <p class="tagline">A clubhouse of little games for Muzammil and friends.</p>
+    </div>
+    <button type="button" class="who" id="who">Who is playing?</button>
+  </header>
+  <p class="banner" id="banner" role="status"></p>
+  <main>
+    <section class="grid" id="grid" aria-live="polite">
+      <p class="status">Finding games…</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <p>Made for Muzammil and friends. <a href="https://github.com/developer251125/fun-games#add-a-game">Add a game</a></p>
+  </footer>
+  <noscript><p class="banner">Fun Games needs JavaScript to show the games.</p></noscript>
+  <script src="config.js"></script>
+  <script type="module" src="js/home.js"></script>
+</body>
+</html>

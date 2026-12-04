@@ -1,0 +1,14 @@
+{
+  "games": [
+    {
+      "slug": "math-land",
+      "title": "Muzammil's Math Land",
+      "emoji": "🦉",
+      "thumbnail": "",
+      "description": "Add, subtract, multiply, and divide with a cheerful owl. Ten questions, stars, and a big cheer.",
+      "author": "Muzammil",
+      "maxScore": 200,
+      "path": "games/math-land/"
+    }
+  ]
+}

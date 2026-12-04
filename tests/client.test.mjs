@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createFunGames, STORAGE_KEY } from "../shared/scores.js";
+import { handleClaimRequest, handleSubmitRequest } from "../supabase/functions/_shared/handlers.mjs";
+import { createMemoryDeps } from "./memory-deps.mjs";
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) { map.set(key, String(value)); },
+    removeItem(key) { map.delete(key); }
+  };
+}
+
+test("without cloud settings, scores stay on this device and keep the best", async () => {
+  const storage = memoryStorage();
+  let called = false;
+  const games = createFunGames({
+    localStorage: storage,
+    config: { supabaseUrl: "", supabaseAnonKey: "", turnstileSiteKey: "" },
+    fetch: async () => { called = true; throw new Error("offline"); }
+  });
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    v: 1,
+    player: { name: "Muzammil", key: "muzammil", token: null, mode: "local" },
+    localNames: { muzammil: "Muzammil" },
+    localScores: {}
+  }));
+  const first = await games.saveScore("math-land", 80);
+  const second = await games.saveScore("math-land", 40);
+  const third = await games.saveScore("math-land", 120);
+  assert.equal(called, false);
+  assert.equal(first.stored, "local");
+  assert.equal(second.score, 80);
+  assert.equal(second.improved, false);
+  assert.equal(third.score, 120);
+  const board = await games.getTopScores("math-land", 10);
+  assert.equal(board.source, "local");
+  assert.equal(board.scores[0].name, "Muzammil");
+  assert.equal(board.scores[0].score, 120);
+  const host = { innerHTML: "" };
+  await games.mountLeaderboard(host, "math-land", 5);
+  assert.match(host.innerHTML, /Muzammil/);
+  assert.match(host.innerHTML, /120/);
+  const skipped = await createFunGames({ localStorage: memoryStorage(), config: {} }).saveScore("math-land", 5);
+  assert.equal(skipped.stored, "skipped");
+});
+
+test("a cloud player posts through the edge handler and reads the leaderboard", async () => {
+  const deps = createMemoryDeps();
+  const claimResponse = await handleClaimRequest(new Request("https://fn.test/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.9" },
+    body: JSON.stringify({ name: "Muzammil", turnstileToken: "ok-turnstile" })
+  }), deps);
+  const claim = await claimResponse.json();
+  const storage = memoryStorage();
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    v: 1,
+    player: { name: "Muzammil", key: "muzammil", token: claim.playerToken, mode: "cloud" },
+    localNames: {},
+    localScores: {}
+  }));
+  const games = createFunGames({
+    localStorage: storage,
+    config: {
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-public-key",
+      turnstileSiteKey: "turnstile-site-key"
+    },
+    getTurnstileToken: async () => "ok-turnstile",
+    fetch: async (url, opts = {}) => {
+      const { signal, ...rest } = opts;
+      void signal;
+      const request = new Request(url, rest);
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/submit-score")) return handleSubmitRequest(request, deps);
+      if (pathname.endsWith("/scores")) {
+        const slug = new URL(request.url).searchParams.get("game_slug").slice(3);
+        return Response.json(deps.listScores(slug));
+      }
+      return new Response("missing", { status: 404 });
+    }
+  });
+  const saved = await games.saveScore("math-land", 180);
+  assert.equal(saved.stored, "cloud", JSON.stringify(saved));
+  assert.equal(saved.score, 180);
+  assert.match(saved.message, /leaderboard/i);
+  const top = await games.getTopScores("math-land", 10);
+  assert.equal(top.source, "cloud");
+  assert.deepEqual(top.scores[0], {
+    name: "Muzammil",
+    score: 180,
+    at: deps.scores[0].updated_at
+  });
+  const requestAuth = saved;
+  assert.equal(requestAuth.ok, true);
+  assert.equal(JSON.stringify(deps.players[0]).includes(claim.playerToken), false);
+});

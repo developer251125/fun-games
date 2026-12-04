@@ -1,0 +1,15 @@
+{
+  "name": "Fun Games",
+  "short_name": "Fun Games",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#bfe9ff",
+  "theme_color": "#5b3a8c",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
