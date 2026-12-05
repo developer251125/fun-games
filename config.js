@@ -10,7 +10,7 @@
    Secret keys belong in Supabase's secret store, not in this file.
    This file is published on the internet. */
 window.FUN_GAMES_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
-  turnstileSiteKey: ""
+  supabaseUrl: "https://supabase.com/dashboard/project/eoyhdgcarmxnqecarsgy/",
+  supabaseAnonKey: "0x4AAAAAAGfkzDRsyLdrEiEO",
+  turnstileSiteKey: "0x4AAAAAAGfkzNqNI5B37_VkFnlFKBJV_7Q"
 };
