@@ -69,6 +69,8 @@ grant select (game_slug, player_name, score, updated_at)
 
 -- Fixed window. Allows p_limit hits, then refuses until the window ends.
 -- Same rule as supabase/functions/_shared/rate.js (applyRateLimit).
+-- The output column is named hits, so every reference to the table column
+-- must be qualified (rl.hits). A bare "hits" is ambiguous in PL/pgSQL.
 create or replace function public.bump_rate_limit(
   p_bucket text,
   p_limit integer,
@@ -79,6 +81,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
 declare
   v_hits integer;
   v_start timestamptz;
@@ -103,7 +106,7 @@ begin
         when rl.window_start + make_interval(secs => p_window_seconds) <= v_now then v_now
         else rl.window_start
       end
-  returning hits, window_start
+  returning rl.hits, rl.window_start
   into v_hits, v_start;
 
   if v_hits > p_limit then

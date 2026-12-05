@@ -45,6 +45,12 @@ test("Math Land asks for the player name and saves the finish score", () => {
   assert.doesNotMatch(html, /let NAME\s*=\s*['"]Muzammil['"]/);
 });
 
+function rateLimitFunction(sql) {
+  const match = sql.match(/create or replace function public\.bump_rate_limit[\s\S]*?\$\$;/);
+  assert.ok(match, "bump_rate_limit function missing");
+  return match[0];
+}
+
 test("the database lets visitors read the leaderboard and nothing else", () => {
   const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261204120000_init.sql"), "utf8");
   assert.match(sql, /enable row level security/i);
@@ -55,6 +61,19 @@ test("the database lets visitors read the leaderboard and nothing else", () => {
   assert.doesNotMatch(sql, /grant insert/i);
   assert.doesNotMatch(sql, /grant update/i);
   assert.doesNotMatch(sql, /grant delete/i);
+});
+
+test("bump_rate_limit qualifies hits so it does not clash with the output column", () => {
+  const init = fs.readFileSync(path.join(root, "supabase/migrations/20261204120000_init.sql"), "utf8");
+  const fix = fs.readFileSync(path.join(root, "supabase/migrations/20261205174500_fix_bump_rate_limit_hits.sql"), "utf8");
+  const initFn = rateLimitFunction(init);
+  const fixFn = rateLimitFunction(fix);
+  assert.equal(initFn, fixFn);
+  assert.match(fixFn, /#variable_conflict use_column/);
+  assert.match(fixFn, /returning rl\.hits, rl\.window_start/);
+  assert.doesNotMatch(fixFn, /returning hits,/);
+  assert.match(fixFn, /returns table\(allowed boolean, hits integer, retry_after integer\)/);
+  assert.equal((fix.match(/create or replace function/g) || []).length, 1);
 });
 
 test("the Pages build contains the site and not the server code", () => {
