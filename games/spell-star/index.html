@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spell Star</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#fff7e0;--card:#fff;--ink:#2b2250;--a:#ff5c8a;--b:#2ec4b6;--c:#ffbe0b;--d:#6c5ce7;--bad:#e63946;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1840;--card:#2b2565;--ink:#fff7e0}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Comic Sans MS",system-ui,sans-serif;font-weight:700;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:560px;padding:16px;text-align:center}
+h1{font-size:2.6rem;margin:8px 0;color:var(--a);text-shadow:3px 3px 0 var(--c)}
+.card{background:var(--card);border-radius:24px;padding:18px;margin:12px 0;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.lbl{font-size:1.1rem;margin:10px 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-size:1.2rem;border:0;border-radius:16px;padding:12px 18px;color:#fff;background:var(--d);cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25);transition:transform .1s}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+button.opt{background:#c9c3ee;color:#2b2250}button.opt.on{background:var(--b);color:#fff;transform:scale(1.08)}
+button.go{background:var(--a);font-size:1.6rem;width:100%;margin-top:14px;animation:pulse 1.4s infinite}
+button.hint{background:var(--c);color:#2b2250}button:disabled{opacity:.4}
+.hud{display:flex;justify-content:space-between;font-size:1.3rem}
+.bar{height:16px;border-radius:9px;background:#ddd;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:100%;background:var(--b);transition:width 1s linear,background .3s}
+.clue{font-size:1.5rem;margin:10px 0}
+.slots{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+.slots b{width:38px;height:48px;line-height:48px;border-radius:10px;background:var(--c);color:#2b2250;font-size:1.7rem;text-transform:uppercase}
+.slots b.rev{background:var(--b);color:#fff;animation:pop .4s}
+input{font:inherit;font-size:1.6rem;width:100%;padding:12px;border-radius:16px;border:4px solid var(--d);text-align:center;text-transform:lowercase;background:var(--card);color:var(--ink)}
+.picks{display:grid;gap:10px;margin:10px 0}.picks button{font-size:1.6rem;background:var(--d)}.picks button.gone{visibility:hidden}
+.ok{animation:pop .5s;background:var(--b)!important}.no{animation:shake .5s;background:var(--bad)!important}
+.msg{min-height:2rem;font-size:1.3rem;margin-top:8px}
+.big{font-size:4rem;animation:bounce 1s infinite}
+.hide{display:none}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+small{font-weight:400;opacity:.8}
+</style></head><body><main>
+<section id="home">
+<div class="big">⭐</div><h1>Spell Star</h1>
+<div class="card">
+<div class="lbl">Age</div><div class="row" id="ages"></div>
+<div class="lbl">Level</div><div class="row" id="levels"></div>
+<div class="lbl">Game</div><div class="row" id="modes"></div>
+<div class="lbl">Lives &amp; hints</div><div class="row" id="lives"></div>
+<button class="go" id="start">Play! 🚀</button>
+</div>
+<small>Hundreds of words, never repeated until all are seen — from words.json — <label style="text-decoration:underline;cursor:pointer">load your own<input type="file" id="file" accept=".json" class="hide"></label></small>
+</section>
+<section id="game" class="hide">
+<div class="hud"><span id="sc">⭐ 0</span><span id="rd">1/10</span><span id="tm">⏱ 30</span></div>
+<div class="bar"><i id="bar"></i></div>
+<div class="hud"><span id="hearts"></span><span id="bulbs"></span></div>
+<div class="card">
+<div class="clue" id="clue"></div>
+<div class="slots" id="slots"></div>
+<div id="typeBox"><input id="inp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type here…"><button class="go" id="chk" style="animation:none">Check ✔</button></div>
+<div class="picks hide" id="picks"></div>
+<div class="msg" id="msg"></div>
+<button class="hint" id="hintBtn">💡 Use a hint</button>
+</div></section>
+<section id="end" class="hide"><div class="big" id="eE">🏆</div><h1 id="eT"></h1><div class="card" id="eS"></div><p class="msg" id="scoreNote"></p><div id="board"></div><button class="go" id="again">Play again 🔁</button></section>
+</main>
+<script src="../../config.js"></script>
+<script type="module" src="../../shared/scores.js"></script>
+<script>
+var DICT={"version": 2, "note": "Each level is a list of \"word|clue\" strings (or {\"w\":..,\"d\":..}). The game mixes the chosen age group with the groups on either side, and avoids repeats until every word has been seen.", "ageGroups": {"5-6": {"label": "Ages 5–6", "levels": {"easy": ["cat|A pet that says meow", "dog|A pet that barks", "sun|It shines in the sky by day", "hat|You wear it on your head", "bed|You sleep in it", "cup|You drink milk from it", "pig|A pink farm animal that oinks", "cow|It gives us milk", "hen|A mother chicken", "bus|A big vehicle for many people", "car|You ride in it on the road", "box|You put toys inside it", "red|The colour of a tomato", "run|Moving fast on your feet", "egg|A hen lays it", "leg|You walk on it", "arm|You wave with it", "eye|You see with it", "ear|You hear with it", "mom|Your mother", "dad|Your father", "bat|It flies at night", "ant|A tiny insect with six legs", "map|It shows where places are", "pen|You write with it", "sit|What you do on a chair", "big|The opposite of small", "hot|The opposite of cold", "fan|It blows cool air", "jam|Sweet spread for bread", "net|You catch fish with it", "mud|Wet dirt", "bag|You carry books in it", "fox|A clever orange animal"], "medium": ["fish|It lives in water", "bird|It has wings and can fly", "tree|It has leaves and a trunk", "frog|A green jumper that says ribbit", "duck|A bird that says quack", "milk|A white drink from cows", "book|You read it", "ball|You kick or throw it", "cake|A sweet treat on birthdays", "star|It twinkles at night", "moon|It glows at night", "rain|Water falling from clouds", "snow|White and cold, falls in winter", "bike|You pedal it", "door|You open it to go in", "home|Where you live", "hand|It has five fingers", "foot|You kick with it", "sing|To make music with your voice", "jump|To hop up in the air", "play|To have fun with toys", "blue|The colour of the sky", "pink|A mix of red and white", "nest|A bird’s home", "king|He wears a crown", "bear|A big furry animal that loves honey", "lion|The king of the jungle", "farm|Where cows and hens live", "ship|A big boat", "lamp|It gives light", "shoe|You wear it on your foot", "sock|You wear it inside your shoe", "pond|A small pool of water", "goat|A farm animal that says maa", "wolf|A wild animal that howls", "cold|The opposite of hot"], "hard": ["apple|A round red or green fruit", "green|The colour of grass", "happy|How you feel when you smile", "water|You drink it when thirsty", "house|A place where people live", "tiger|A big cat with stripes", "smile|Lips curving up", "train|It runs on a railway", "horse|You can ride it", "sheep|It gives us wool", "mouse|A tiny animal that loves cheese", "chair|You sit on it", "table|You eat dinner on it", "clock|It tells the time", "spoon|You eat soup with it", "plate|You put food on it", "bread|Made from flour, eaten with butter", "cheese|Yellow food made from milk", "pizza|A round food with toppings", "candy|A sweet treat", "bunny|A baby rabbit", "snake|A long animal with no legs", "whale|The biggest animal in the sea", "zebra|A striped horse-like animal", "panda|A black and white bear", "queen|The king’s wife", "clown|A funny person in a circus", "truck|A big vehicle that carries loads", "plane|It flies in the sky", "cloud|White and fluffy in the sky", "grass|Green and grows on the ground", "beach|Sand next to the sea", "sleep|What you do at night", "dream|What you see while sleeping", "brush|You clean your teeth with it", "fruit|Apples and mangoes are examples", "juice|A drink squeezed from fruit"]}}, "7-8": {"label": "Ages 7–8", "levels": {"easy": ["banana|A long yellow fruit", "rabbit|A fluffy animal with long ears", "orange|A fruit and a colour", "flower|It grows in a garden and smells nice", "school|Where children go to learn", "yellow|The colour of the sun", "monkey|It climbs trees and loves bananas", "friend|Someone you like to play with", "garden|Plants grow here", "winter|The coldest season", "summer|The hottest season", "pencil|You write with it", "window|Glass in a wall you look through", "basket|You carry things in it", "market|A place to buy fruit and veggies", "bridge|It goes over a river", "rocket|It flies to space", "planet|Earth is one", "dinner|The evening meal", "sister|Your parents’ other daughter", "brother|Your parents’ other son", "kitten|A baby cat", "puppy|A baby dog", "turtle|A slow animal with a shell", "spider|It spins a web", "jungle|A thick, wild forest", "desert|Hot, dry and sandy", "castle|Where kings and queens live", "pirate|A sea robber with a treasure map", "circle|A round shape", "square|A shape with four equal sides", "button|It fastens your shirt", "ticket|You need it to enter the cinema", "doctor|Helps you when you are sick", "silver|A shiny grey metal"], "medium": ["island|Land with water all around", "journey|A long trip", "because|A word that gives a reason", "library|A place full of books to borrow", "elephant|A huge animal with a trunk", "mountain|A very tall hill", "kitchen|The room where food is cooked", "surprise|Something you did not expect", "giraffe|The tallest animal", "dolphin|A clever sea animal that jumps", "penguin|A bird that swims and cannot fly", "octopus|A sea animal with eight arms", "rainbow|Colours in the sky after rain", "birthday|The day you were born", "teacher|She helps you learn at school", "holiday|A break from school", "picture|A drawing or photo", "morning|The start of the day", "evening|The end of the day", "weather|Sunny, rainy or windy", "thunder|A loud noise in a storm", "blanket|It keeps you warm in bed", "balloon|It floats when filled with air", "chicken|A bird we keep on farms", "dragon|A fire-breathing monster", "farmer|He grows crops", "hospital|Where sick people are treated", "pillow|You rest your head on it", "bicycle|A vehicle with two wheels", "jacket|A short coat", "lantern|A light you can carry", "treasure|Gold and jewels in a chest", "magic|Tricks that seem impossible", "airport|Where planes take off", "backpack|A bag for your shoulders"], "hard": ["delicious|Tastes very good", "dangerous|Could hurt you", "enormous|Extremely big", "excellent|Very, very good", "exercise|Running and jumping to stay fit", "important|Matters a lot", "interesting|Makes you want to know more", "chocolate|A sweet brown treat", "crocodile|A big reptile with sharp teeth", "dinosaur|An animal that lived long ago", "umbrella|It keeps you dry in the rain", "vegetable|Carrots and peas are examples", "wonderful|Really great", "yesterday|The day before today", "tomorrow|The day after today", "together|With each other", "answer|What you give to a question", "laugh|The sound of a joke", "tongue|You taste with it", "whistle|To make a high sound with your lips", "knight|A brave soldier in armour", "knife|You cut with it", "climb|To go up a tree or hill", "thirsty|Needing a drink", "careful|Taking care not to get hurt", "cousin|Your aunt’s or uncle’s child", "elbow|The bend in your arm", "guitar|A musical instrument with strings", "healthy|Strong and not sick", "caterpillar|It becomes a butterfly", "butterfly|An insect with colourful wings", "lightning|A bright flash in a storm", "neighbour|Someone who lives next door", "quickly|Very fast", "scissors|You cut paper with them", "trousers|You wear them on your legs"]}}, "9-10": {"label": "Ages 9–10", "levels": {"easy": ["beautiful|Very pretty", "different|Not the same", "favourite|The one you like best", "calendar|Shows days and months", "restaurant|You go there to eat a meal", "language|English and Urdu are examples", "adventure|An exciting, risky journey", "believe|To think something is true", "science|Study of nature and experiments", "history|The story of the past", "imagine|To picture in your mind", "knowledge|What you know from learning", "strength|How strong you are", "everyone|All the people", "enough|As much as you need", "trouble|A problem or difficulty", "country|Pakistan is one", "caught|Past of catch", "thought|Past of think", "minute|Sixty seconds", "special|Not ordinary", "usually|Most of the time", "probably|Most likely", "address|Where you live, in words", "building|A house or a tower", "shoulder|Between your neck and arm", "stomach|Where food goes when eaten", "machine|A tool with moving parts", "squirrel|A small animal that stores nuts", "library|Where you borrow books", "fraction|Half and quarter are examples", "perfect|With no mistakes", "medicine|You take it when ill", "protect|To keep safe", "festival|A big celebration"], "medium": ["necessary|Something you must have", "separate|To keep apart", "occasion|A special event", "environment|The nature around us", "government|The group that runs a country", "embarrass|To make someone feel awkward", "definitely|Without any doubt", "guarantee|A promise it will work", "rhythm|The beat in music", "experience|What you learn by doing", "February|The shortest month", "Wednesday|The day after Tuesday", "disappear|To vanish", "recommend|To suggest something good", "receive|To get a gift", "achieve|To succeed at something", "mischief|Naughty behaviour", "jewellery|Rings and necklaces", "physical|To do with the body", "temperature|How hot or cold it is", "comfortable|Cosy and relaxed", "equipment|Tools needed for a job", "develop|To grow or improve", "familiar|Well known to you", "immediately|Right now", "interrupt|To cut in while someone talks", "question|You ask it to find an answer", "sentence|Words that make a complete thought", "popular|Liked by many people", "excitement|Feeling of thrill", "tomorrow|Day after today", "creature|Any living animal", "disaster|A terrible event like a flood", "generous|Happy to give and share"], "hard": ["accommodate|To provide a place for", "conscience|Inner voice of right and wrong", "fluorescent|Glowing bright under light", "millennium|A period of 1000 years", "pronunciation|How a word is said aloud", "questionnaire|A list of questions to fill in", "silhouette|A dark outline against light", "parliament|Where laws are made", "curiosity|A strong wish to learn", "maintenance|Keeping things in good order", "opportunity|A good chance", "perseverance|Never giving up", "privilege|A special advantage", "temperature|Degrees of hot or cold", "vocabulary|All the words you know", "unnecessary|Not needed", "independent|Able to do things alone", "orchestra|A big group of musicians", "volunteer|Someone who helps for free", "champion|The winner of a contest", "ambulance|A vehicle that carries the sick", "ceiling|The top of a room", "cylinder|A tube-shaped solid", "dictionary|A book of word meanings", "enthusiasm|Great excitement and interest", "guardian|Someone who protects you", "hippopotamus|A huge river animal", "identical|Exactly the same", "mathematics|The study of numbers", "mysterious|Strange and hard to explain", "satellite|It orbits the Earth", "sandwich|Filling between two slices of bread", "technology|Computers and gadgets", "telescope|It shows faraway stars", "thoroughly|Completely and carefully", "tournament|A series of matches"]}}, "11-13": {"label": "Ages 11–13", "levels": {"easy": ["acquire|To get or obtain", "ancient|Very, very old", "argument|A disagreement with words", "available|Able to be used or had", "awkward|Clumsy or uncomfortable", "beginning|The start", "business|A shop or company", "category|A group of similar things", "committee|A small group that makes decisions", "conscious|Awake and aware", "convenient|Easy and handy", "curious|Eager to find out", "determine|To decide or find out", "disease|An illness", "efficient|Works well without waste", "foreign|From another country", "grammar|Rules of a language", "humorous|Funny", "jealous|Wanting what others have", "leisure|Free time", "lightning|A flash in a storm", "medicine|A treatment for illness", "noticeable|Easy to see", "original|The first of its kind", "paragraph|A block of sentences", "permanent|Lasting forever", "possession|Something you own", "reference|A source you look up", "sincerely|Honestly and truly", "success|Achieving your goal", "suddenly|All at once", "thorough|Complete and careful", "tomorrow|The next day", "twelfth|Comes after eleventh", "unusual|Not common"], "medium": ["bureaucracy|Lots of official rules and paperwork", "camouflage|Blending in with surroundings", "catastrophe|A huge disaster", "circumstance|A condition of a situation", "competition|A contest", "condemn|To strongly disapprove", "consequence|A result of an action", "criticism|Saying what is wrong", "democracy|Government by the people", "desperate|Hopeless and in great need", "dilemma|A hard choice", "disappoint|To let someone down", "embarrassment|Feeling of shame", "exaggerate|To make something seem bigger", "exhausted|Extremely tired", "extraordinary|Far beyond ordinary", "fascinate|To interest greatly", "financial|To do with money", "governor|A person who rules a state", "hygiene|Keeping clean", "immigrant|Someone who moves to a new country", "independence|Freedom", "intelligence|Ability to learn and think", "interfere|To get in the way", "irrelevant|Not connected to the matter", "maintain|To keep going", "marvellous|Wonderful", "necessary|Needed", "negotiate|To discuss to reach a deal", "parallel|Lines that never meet", "persuade|To convince", "prejudice|An unfair opinion", "privilege|A special right", "recognise|To know again", "responsible|Trustworthy and answerable", "vegetarian|A person who eats no meat"], "hard": ["pneumonia|A serious lung infection", "pharaoh|A ruler of ancient Egypt", "rhinoceros|A horned animal", "onomatopoeia|A word that sounds like its meaning", "entrepreneur|A person who starts businesses", "surveillance|Close watching", "miscellaneous|Of many mixed kinds", "quarantine|Staying apart to stop disease", "chrysanthemum|A bright autumn flower", "phenomenon|An amazing event", "hierarchy|Ranking from top to bottom", "kaleidoscope|A tube of changing patterns", "acquaintance|Someone you know slightly", "bankruptcy|Having no money to pay debts", "conscientious|Careful and hardworking", "connoisseur|An expert judge of food or art", "courageous|Brave", "deteriorate|To get worse", "eccentric|Odd and unusual", "exhilarating|Very exciting", "fahrenheit|A scale for temperature", "guarantee|A promise of quality", "indispensable|Absolutely necessary", "irresistible|Too tempting to refuse", "juxtapose|To place side by side", "lieutenant|An army officer", "mischievous|Playfully naughty", "nonchalant|Calm and not worried", "occurrence|Something that happens", "peculiar|Strange", "rehearsal|Practice before a show", "sacrilegious|Disrespectful to holy things", "sophisticated|Refined and clever", "supersede|To take the place of", "unanimous|Everyone agrees", "vengeance|Revenge"]}}}};
+var S={age:null,level:"easy",mode:"type",n:3},G={};
+var $=function(i){return document.getElementById(i)};
+function pickBtns(box,items,key,fmt){box.innerHTML="";items.forEach(function(it){var b=document.createElement("button");b.className="opt"+(S[key]==it[0]?" on":"");b.textContent=it[1];b.onclick=function(){S[key]=it[0];build()};box.appendChild(b)})}
+function build(){
+ var ag=Object.keys(DICT.ageGroups);if(!S.age||!DICT.ageGroups[S.age])S.age=ag[Math.min(1,ag.length-1)];
+ pickBtns($("ages"),ag.map(function(k){return[k,DICT.ageGroups[k].label]}),"age");
+ var lv=Object.keys(DICT.ageGroups[S.age].levels);if(lv.indexOf(S.level)<0)S.level=lv[0];
+ var em={easy:"🟢 Easy",medium:"🟡 Medium",hard:"🔴 Hard"};
+ pickBtns($("levels"),lv.map(function(k){return[k,em[k]||k]}),"level");
+ pickBtns($("modes"),[["type","⌨️ Spell it"],["pick","👀 Spot the right one"]],"mode");
+ pickBtns($("lives"),[[3,"3 ❤️"],[5,"5 ❤️"]],"n");
+}
+function show(id){["home","game","end"].forEach(function(s){$(s).classList.toggle("hide",s!=id)})}
+function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function mutate(w){var o=[],L="aeiou",i=1+Math.floor(Math.random()*(w.length-1));
+ var c=w.split("");
+ var t=c.slice();if(i<c.length){var x=t[i-1];t[i-1]=t[i];t[i]=x;o.push(t.join(""))}
+ o.push(w.slice(0,i)+w.slice(i+1));o.push(w.slice(0,i)+w[i]+w.slice(i));
+ var v=c.findIndex(function(ch){return L.indexOf(ch)>=0});if(v>=0){var r=L.replace(w[v],"");o.push(w.slice(0,v)+r[Math.floor(Math.random()*r.length)]+w.slice(v+1))}
+ return shuf(o.filter(function(m){return m!==w&&m.length>1}))}
+function norm(e){if(typeof e=="string"){var p=e.split("|");return{w:p[0].trim().toLowerCase(),d:(p[1]||"").trim()}}return e}
+function pool(){var ks=Object.keys(DICT.ageGroups),ix=ks.indexOf(S.age),seen={},out=[];[ix,ix-1,ix+1].forEach(function(j){var g=ks[j]&&DICT.ageGroups[ks[j]].levels[S.level];(g||[]).forEach(function(e){e=norm(e);if(!seen[e.w]){seen[e.w]=1;out.push(e)}})});return out}
+function quiz(){var p=pool(),key="ss_"+S.age+S.level,h=[];try{h=JSON.parse(localStorage.getItem(key)||"[]")}catch(e){}
+ var f=p.filter(function(e){return h.indexOf(e.w)<0});if(f.length<10){h=[];f=p}
+ var q=shuf(f).slice(0,10);h=h.concat(q.map(function(e){return e.w}));try{localStorage.setItem(key,JSON.stringify(h))}catch(e){}return q}
+function start(){
+ G={q:quiz(),i:0,score:0,lives:S.n,hints:S.n,streak:0,done:0};show("game");next()}
+function next(){
+ if(G.i>=G.q.length||G.lives<=0)return finish();
+ var it=G.q[G.i];G.cur=it;G.rev=[];G.lock=false;G.hintUsed=0;
+ G.max=({easy:30,medium:25,hard:20}[S.level]||25)+Math.min(it.w.length,10);G.t=G.max;
+ $("clue").textContent="💬 "+it.d;$("msg").textContent="";
+ $("typeBox").classList.toggle("hide",S.mode!="type");$("picks").classList.toggle("hide",S.mode!="pick");
+ $("inp").value="";$("inp").disabled=false;
+ if(S.mode=="pick"){var opts=shuf([it.w].concat(mutate(it.w).slice(0,2)));G.opts=opts;$("picks").innerHTML="";
+  opts.forEach(function(o){var b=document.createElement("button");b.textContent=o;b.onclick=function(){answer(o,b)};$("picks").appendChild(b)})}
+ else setTimeout(function(){$("inp").focus()},50);
+ draw();clearInterval(G.iv);G.iv=setInterval(tick,1000)}
+function draw(){
+ $("sc").textContent="⭐ "+G.score;$("rd").textContent=(G.i+1)+"/"+G.q.length;
+ $("hearts").textContent="❤️".repeat(G.lives)+"🖤".repeat(S.n-G.lives);
+ $("bulbs").textContent="💡".repeat(G.hints)+"▫️".repeat(S.n-G.hints);
+ $("hintBtn").disabled=G.hints<=0||G.lock;
+ var w=G.cur.w;$("slots").innerHTML="";
+ for(var k=0;k<w.length;k++){var b=document.createElement("b");var r=G.rev.indexOf(k)>=0;b.textContent=r?w[k]:"_";if(r)b.className="rev";$("slots").appendChild(b)}
+ tm()}
+function tm(){$("tm").textContent="⏱ "+G.t;var p=G.t/G.max*100;$("bar").style.width=p+"%";$("bar").style.background=p<30?"var(--bad)":p<60?"var(--c)":"var(--b)"}
+function tick(){if(G.lock)return;G.t--;tm();if(G.t<=0)lose("⏰ Time’s up! It was “"+G.cur.w+"”")}
+function hint(){if(G.hints<=0||G.lock)return;G.hints--;G.hintUsed++;
+ if(S.mode=="pick"){var bs=$("picks").children;for(var k=0;k<bs.length;k++){if(bs[k].textContent!==G.cur.w&&!bs[k].classList.contains("gone")){bs[k].classList.add("gone");break}}}
+ else{var hid=[];for(var k=0;k<G.cur.w.length;k++)if(G.rev.indexOf(k)<0)hid.push(k);
+  if(G.rev.length==0)G.rev.push(0);else if(hid.length>1)G.rev.push(hid[Math.floor(Math.random()*hid.length)])}
+ draw()}
+function answer(v,btn){if(G.lock)return;v=(v||"").trim().toLowerCase();if(!v)return;
+ if(v===G.cur.w){G.lock=true;clearInterval(G.iv);G.streak++;
+  var pts=10+Math.max(0,G.t)-G.hintUsed*3+G.streak*2;G.score+=Math.max(5,pts);G.done++;
+  $("msg").textContent=["🎉 Super!","🌟 Great!","🔥 Awesome!","👏 Yes!"][G.streak%4];
+  if(btn)btn.classList.add("ok");$("slots").classList.remove("x");G.rev=G.cur.w.split("").map(function(_,k){return k});draw();$("hintBtn").disabled=true;
+  setTimeout(function(){G.i++;next()},1100)}
+ else{G.streak=0;if(btn){btn.classList.add("no");btn.disabled=true}else{$("inp").classList.remove("no");void $("inp").offsetWidth;$("inp").classList.add("no")}
+  lose(null)}}
+function lose(m){if(G.lock)return;G.lives--;G.streak=0;
+ if(m){G.lock=true;clearInterval(G.iv);$("msg").textContent=m;G.rev=G.cur.w.split("").map(function(_,k){return k});draw();$("hintBtn").disabled=true;
+  setTimeout(function(){G.i++;next()},1800)}
+ else{$("msg").textContent="💔 Oops! Try again";draw();if(G.lives<=0){G.lock=true;clearInterval(G.iv);setTimeout(finish,1200)}}}
+function finish(){clearInterval(G.iv);show("end");var win=G.lives>0,st=G.done>=G.q.length*0.8?"🏆":win?"🎉":"💪";
+ $("eE").textContent=st;$("eT").textContent=win?"Well done!":"Good try!";
+ $("eS").innerHTML="<div style='font-size:2rem'>⭐ "+G.score+"</div><div class='lbl'>"+G.done+" of "+G.q.length+" words spelled right</div>";
+ if(window.FunGames&&typeof FunGames.publishScore==="function")FunGames.publishScore($("scoreNote"),$("board"),"spell-star",G.score,5);
+ else if($("scoreNote"))$("scoreNote").textContent="Score not saved.";}
+$("start").onclick=start;$("again").onclick=function(){show("home")};$("hintBtn").onclick=hint;
+$("chk").onclick=function(){answer($("inp").value)};
+$("inp").onkeydown=function(e){if(e.key=="Enter")answer($("inp").value)};
+$("file").onchange=function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d.ageGroups)throw 0;DICT=d;S.age=null;build()}catch(x){alert("That file is not a valid words.json")}};r.readAsText(f)};
+try{fetch("words.json").then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.ageGroups){DICT=d;build()}}).catch(function(){})}catch(e){}
+build();
+function usePlayer(){if(window.FunGames&&typeof FunGames.ensurePlayer==="function")FunGames.ensurePlayer().catch(function(){})}
+window.addEventListener("fun-games-ready",usePlayer);
+window.addEventListener("DOMContentLoaded",function(){setTimeout(usePlayer,0)});
+</script></body></html>

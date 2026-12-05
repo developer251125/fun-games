@@ -9,15 +9,26 @@ import { buildManifest } from "../scripts/build-manifest.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("the real games folder publishes Math Land", () => {
+test("the real games folder publishes Math Land and Spell Star", () => {
   const games = buildManifest(root);
-  assert.equal(games.length, 1);
-  assert.equal(games[0].slug, "math-land");
-  assert.equal(games[0].title, "Muzammil's Math Land");
-  assert.equal(games[0].emoji, "🦉");
-  assert.equal(games[0].author, "Muzammil");
-  assert.equal(games[0].maxScore, 200);
-  assert.equal(games[0].path, "games/math-land/");
+  assert.equal(games.length, 2);
+  const math = games.find((game) => game.slug === "math-land");
+  const spell = games.find((game) => game.slug === "spell-star");
+  assert.equal(math.title, "Muzammil's Math Land");
+  assert.equal(math.emoji, "🦉");
+  assert.equal(math.author, "Muzammil");
+  assert.equal(math.maxScore, 200);
+  assert.equal(math.path, "games/math-land/");
+  assert.equal(spell.title, "Spell Star");
+  assert.equal(spell.emoji, "⭐");
+  assert.equal(spell.author, "Muzammil");
+  assert.equal(spell.maxScore, 650);
+  assert.equal(spell.path, "games/spell-star/");
+  const html = fs.readFileSync(path.join(root, "games/spell-star/index.html"), "utf8");
+  assert.match(html, /fetch\("words\.json"\)/);
+  assert.match(html, /FunGames\.publishScore\(\$\("scoreNote"\),\$\("board"\),"spell-star",G\.score,5\)/);
+  assert.match(html, /FunGames\.ensurePlayer/);
+  assert.equal(fs.existsSync(path.join(root, "games/spell-star/words.json")), true);
 });
 
 test("manifest rules reject a bad folder and ignore private ones", () => {

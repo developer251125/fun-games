@@ -9,6 +9,16 @@
       "author": "Muzammil",
       "maxScore": 200,
       "path": "games/math-land/"
+    },
+    {
+      "slug": "spell-star",
+      "title": "Spell Star",
+      "emoji": "⭐",
+      "thumbnail": "",
+      "description": "Spell the word from the clue before the timer runs out.",
+      "author": "Muzammil",
+      "maxScore": 650,
+      "path": "games/spell-star/"
     }
   ]
 }
