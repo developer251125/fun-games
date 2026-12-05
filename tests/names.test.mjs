@@ -28,26 +28,45 @@ test("names files used by the site and the edge functions stay identical", () =>
   assert.equal(site, edge);
 });
 
-test("public config rejects a secret service key and blank setup", () => {
+test("public config accepts a publishable key and rejects secret keys", () => {
   const blank = inspectConfig({ supabaseUrl: "", supabaseAnonKey: "", turnstileSiteKey: "" });
   assert.equal(blank.mode, "local");
+  assert.equal(blank.reads, "local");
   const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url");
   const secret = header + "." + payload + ".sig";
   assert.equal(keyLooksLikeServiceRole(secret), true);
+  assert.equal(keyLooksLikeServiceRole("sb_secret_example"), true);
+  assert.equal(keyLooksLikeServiceRole("sb_publishable_example"), false);
   const unsafe = inspectConfig({
+    supabaseUrl: "https://abc.supabase.co",
+    supabaseAnonKey: "sb_secret_example",
+    turnstileSiteKey: "site-key"
+  });
+  assert.equal(unsafe.mode, "local");
+  assert.equal(unsafe.reads, "local");
+  assert.equal(unsafe.reason, "service_role");
+  const jwtUnsafe = inspectConfig({
     supabaseUrl: "https://abc.supabase.co",
     supabaseAnonKey: secret,
     turnstileSiteKey: "site-key"
   });
-  assert.equal(unsafe.mode, "local");
-  assert.equal(unsafe.reason, "service_role");
+  assert.equal(jwtUnsafe.reason, "service_role");
+  const readsOnly = inspectConfig({
+    supabaseUrl: "https://eoyhdgcarmxnqecarsgy.supabase.co",
+    supabaseAnonKey: "sb_publishable_example",
+    turnstileSiteKey: ""
+  });
+  assert.equal(readsOnly.mode, "local");
+  assert.equal(readsOnly.reads, "cloud");
+  assert.equal(readsOnly.reason, "turnstile");
   const ready = inspectConfig({
     supabaseUrl: "https://abc.supabase.co",
-    supabaseAnonKey: "public-anon-key",
+    supabaseAnonKey: "sb_publishable_example",
     turnstileSiteKey: "site-key"
   });
   assert.equal(ready.mode, "cloud");
+  assert.equal(ready.reads, "cloud");
 });
 
 test("game slug comes from the games folder", () => {

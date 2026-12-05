@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { apiKeyHeaders } from "../shared/safe-config.js";
 import { createFunGames, STORAGE_KEY } from "../shared/scores.js";
 import { handleClaimRequest, handleSubmitRequest } from "../supabase/functions/_shared/handlers.mjs";
 import { createMemoryDeps } from "./memory-deps.mjs";
@@ -97,4 +98,40 @@ test("a cloud player posts through the edge handler and reads the leaderboard", 
   const requestAuth = saved;
   assert.equal(requestAuth.ok, true);
   assert.equal(JSON.stringify(deps.players[0]).includes(claim.playerToken), false);
+});
+
+test("a publishable key reads the shared board and still saves new scores locally until Turnstile exists", async () => {
+  const storage = memoryStorage();
+  const calls = [];
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    v: 1,
+    player: { name: "Muzammil", key: "muzammil", token: null, mode: "local" },
+    localNames: { muzammil: "Muzammil" },
+    localScores: {}
+  }));
+  const games = createFunGames({
+    localStorage: storage,
+    config: {
+      supabaseUrl: "https://eoyhdgcarmxnqecarsgy.supabase.co",
+      supabaseAnonKey: "sb_publishable_example",
+      turnstileSiteKey: ""
+    },
+    fetch: async (url, opts = {}) => {
+      calls.push({ url: String(url), headers: opts.headers });
+      if (String(url).includes("/functions/")) return new Response("no", { status: 500 });
+      return Response.json([{ player_name: "Aisha", score: 90, updated_at: "2026-12-05T00:00:00.000Z" }]);
+    }
+  });
+  const saved = await games.saveScore("math-land", 40);
+  assert.equal(saved.stored, "local");
+  assert.equal(calls.some((call) => call.url.includes("/functions/")), false);
+  const top = await games.getTopScores("math-land", 10);
+  assert.equal(top.source, "cloud");
+  assert.equal(top.scores[0].name, "Aisha");
+  assert.equal(top.scores[0].score, 90);
+  const headers = apiKeyHeaders("sb_publishable_example");
+  assert.equal(headers.apikey, "sb_publishable_example");
+  assert.equal(headers.Authorization, undefined);
+  const legacy = apiKeyHeaders("aaa.bbb.ccc");
+  assert.equal(legacy.Authorization, "Bearer aaa.bbb.ccc");
 });

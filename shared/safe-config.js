@@ -10,17 +10,34 @@ export function escapeHtml(value) {
   }[ch]));
 }
 
-export function keyLooksLikeServiceRole(key) {
+function jwtRole(key) {
   const parts = String(key || "").split(".");
-  if (parts.length < 2) return false;
+  if (parts.length < 3) return "";
   try {
     const pad = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const padded = pad + "=".repeat((4 - (pad.length % 4)) % 4);
     const json = JSON.parse(atob(padded));
-    return json.role === "service_role";
+    return typeof json.role === "string" ? json.role : "";
   } catch {
-    return false;
+    return "";
   }
+}
+
+/** True for sb_secret_ keys and for legacy service_role JWTs. Publishable keys are allowed. */
+export function keyLooksLikeServiceRole(key) {
+  const value = String(key || "").trim();
+  if (/^sb_publishable_/i.test(value)) return false;
+  if (/^sb_secret_/i.test(value)) return true;
+  return jwtRole(value) === "service_role";
+}
+
+/** New sb_ keys are not JWTs. Send them only as apikey, not as Authorization Bearer. */
+export function apiKeyHeaders(key, extra = {}) {
+  const value = String(key || "");
+  const headers = { apikey: value, ...extra };
+  const legacyJwt = !/^sb_(publishable|secret)_/i.test(value) && value.split(".").length >= 3;
+  if (legacyJwt) headers.Authorization = "Bearer " + value;
+  return headers;
 }
 
 function filled(value) {
@@ -54,33 +71,38 @@ export function inspectConfig(config) {
   if (keySet && keyLooksLikeServiceRole(supabaseAnonKey)) {
     return {
       mode: "local",
+      reads: "local",
       reason: "service_role",
-      message: "Scores stay on this device. Haris needs to swap the secret key in config.js for the public anon key."
+      message: "Scores stay on this device. config.js has a secret key. It needs the publishable key instead."
     };
   }
   if (urlSet && keySet && siteSet) {
     return {
       mode: "cloud",
+      reads: "cloud",
       reason: "ready",
       message: "Scores are shared with friends on every device."
     };
   }
-  if ((urlSet || keySet) && !siteSet) {
+  if (urlSet && keySet && !siteSet) {
     return {
       mode: "local",
+      reads: "cloud",
       reason: "turnstile",
-      message: "Scores stay on this device until the Turnstile check is added."
+      message: "The shared leaderboard is on. New scores stay on this device until the Turnstile check is added."
     };
   }
   if ((urlSet || siteSet) && !keySet) {
     return {
       mode: "local",
+      reads: "local",
       reason: "incomplete",
       message: "Scores stay on this device until the score cloud is finished."
     };
   }
   return {
     mode: "local",
+    reads: "local",
     reason: "unconfigured",
     message: "Scores stay on this device for now. When the score cloud is connected, your name can travel with you."
   };

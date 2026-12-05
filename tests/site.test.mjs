@@ -65,7 +65,9 @@ test("the Pages build contains the site and not the server code", () => {
   assert.equal(fs.existsSync(path.join(root, "dist/games.json")), true);
   assert.equal(fs.existsSync(path.join(root, "dist/supabase")), false);
   const config = fs.readFileSync(path.join(root, "dist/config.js"), "utf8");
-  assert.match(config, /supabaseUrl:\s*""/);
+  assert.match(config, /https:\/\/eoyhdgcarmxnqecarsgy\.supabase\.co/);
+  assert.match(config, /sb_publishable_/);
+  assert.doesNotMatch(config, /sb_secret_/);
   assert.doesNotMatch(config, /eyJ/);
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/pages.yml"), "utf8");
   assert.match(workflow, /actions\/deploy-pages@v4/);

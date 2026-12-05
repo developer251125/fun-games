@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { keyLooksLikeServiceRole } from "../shared/safe-config.js";
 import { buildManifest } from "./build-manifest.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,7 +31,8 @@ for (const dir of ["css", "js", "shared", "games"]) {
   copyDir(path.join(root, dir), path.join(dist, dir));
 }
 
-const secretLeak = fs.readFileSync(path.join(dist, "config.js"), "utf8");
-if (/service_role|TURNSTILE_SECRET|sb_secret/i.test(secretLeak)) {
-  throw new Error("config.js looks like it contains a secret. Remove it before publishing.");
+const publishedConfig = fs.readFileSync(path.join(dist, "config.js"), "utf8");
+const publishedKey = (publishedConfig.match(/supabaseAnonKey:\s*"([^"]*)"/) || [])[1] || "";
+if (keyLooksLikeServiceRole(publishedKey)) {
+  throw new Error("config.js is using a secret key. Put the publishable key there instead.");
 }

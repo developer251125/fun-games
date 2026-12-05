@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleClaimRequest, handleSubmitRequest } from "../supabase/functions/_shared/handlers.mjs";
-import { createLiveDeps } from "../supabase/functions/_shared/live_deps.mjs";
+import { createLiveDeps, serviceKeyFromEnv } from "../supabase/functions/_shared/live_deps.mjs";
 
 const SERVICE = "service-role-secret-value";
 const TURNSTILE = "turnstile-secret-value";
@@ -140,4 +140,54 @@ test("a Turnstile token for the wrong site is rejected", async () => {
   const claimed = await post(handleClaimRequest, deps, { name: "Omar" });
   assert.equal(claimed.status, 403);
   assert.equal(db.players.length, 0);
+});
+
+test("the service key comes from the injected secret map, then the legacy env var", () => {
+  assert.equal(serviceKeyFromEnv({
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_default", billing: "sb_secret_other" }),
+    SUPABASE_SERVICE_ROLE_KEY: "legacy-jwt"
+  }), "sb_secret_default");
+  assert.equal(serviceKeyFromEnv({ SUPABASE_SERVICE_ROLE_KEY: "legacy-jwt" }), "legacy-jwt");
+  assert.equal(serviceKeyFromEnv({}), "");
+});
+
+test("without a Turnstile secret, a claim is allowed and the new secret key is not sent as a JWT", async () => {
+  const db = { players: [], scores: [] };
+  const calls = [];
+  const secretKey = "sb_secret_from_the_platform";
+  const deps = createLiveDeps({
+    env: {
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SECRET_KEYS: JSON.stringify({ default: secretKey }),
+      TOKEN_PEPPER: PEPPER,
+      GAMES_MANIFEST_URL: ""
+    },
+    fetchImpl: async (url, opts = {}) => {
+      calls.push({ href: String(url), opts });
+      const href = String(url);
+      if (href.includes("/rpc/bump_rate_limit")) return jsonResponse([{ allowed: true, hits: 1, retry_after: 0 }]);
+      const parsed = new URL(href);
+      const method = opts.method || "GET";
+      assert.equal(opts.headers.apikey, secretKey);
+      assert.equal(opts.headers.Authorization, undefined);
+      if (parsed.pathname.endsWith("/players") && method === "GET") return jsonResponse([]);
+      if (parsed.pathname.endsWith("/players") && method === "POST") {
+        const row = JSON.parse(opts.body);
+        const player = { id: "id-1", ...row };
+        db.players.push(player);
+        return jsonResponse([player], 201);
+      }
+      return jsonResponse({ message: "missing" }, 500);
+    }
+  });
+  const response = await handleClaimRequest(new Request("https://fn.test/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "cf-connecting-ip": "198.51.100.8" },
+    body: JSON.stringify({ name: "Sara" })
+  }), deps);
+  const json = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(json));
+  assert.equal(json.name, "Sara");
+  assert.equal(calls.some((call) => call.href.includes("siteverify")), false);
+  assert.equal(db.players[0].token_hash, await deps.hash("token:" + json.playerToken));
 });

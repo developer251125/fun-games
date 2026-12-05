@@ -1,6 +1,7 @@
-# Minimal config so `supabase functions deploy` from this repo
-# turns JWT checks off. Players do not have Supabase accounts.
-# Each function checks the player's secret token itself.
+# Publishable keys (sb_publishable_) are not JWTs. The gateway's
+# verify_jwt check rejects them, so these functions turn that check off.
+# They check the player's own device token, and Turnstile when its secret is set.
+# Deploy with: supabase functions deploy <name> --no-verify-jwt
 
 project_id = "fun-games"
 

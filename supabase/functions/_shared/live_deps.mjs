@@ -10,6 +10,38 @@ function envGet(env, name) {
   return value == null ? "" : String(value).trim();
 }
 
+/** Prefer the auto-injected new secret map, then the legacy service-role env var. */
+export function serviceKeyFromEnv(env) {
+  const raw = envGet(env, "SUPABASE_SECRET_KEYS");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.default === "string" && parsed.default.trim()) return parsed.default.trim();
+        for (const value of Object.values(parsed)) {
+          if (typeof value === "string" && value.trim()) return value.trim();
+        }
+      }
+    } catch {
+      if (/^sb_secret_/i.test(raw)) return raw;
+    }
+  }
+  return envGet(env, "SUPABASE_SERVICE_ROLE_KEY");
+}
+
+function restHeaders(key) {
+  const headers = {
+    apikey: key,
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    Prefer: "return=representation"
+  };
+  // sb_secret_ / sb_publishable_ are not JWTs. A Bearer header makes the
+  // gateway try to parse them and reject the call.
+  if (!/^sb_(secret|publishable)_/i.test(key)) headers.Authorization = "Bearer " + key;
+  return headers;
+}
+
 function hostAllowed(hostname, env) {
   const list = (envGet(env, "TURNSTILE_ALLOWED_HOSTS") || "developer251125.github.io,localhost,127.0.0.1")
     .split(",")
@@ -38,17 +70,11 @@ export function createLiveDeps(options = {}) {
 
   async function rest(path, { method = "GET", body } = {}) {
     const base = envGet(env, "SUPABASE_URL").replace(/\/$/, "");
-    const key = envGet(env, "SUPABASE_SERVICE_ROLE_KEY");
+    const key = serviceKeyFromEnv(env);
     if (!base || !key) throw new Error("Supabase service environment is missing.");
     const response = await fetchImpl(base + "/rest/v1/" + path, {
       method,
-      headers: {
-        apikey: key,
-        Authorization: "Bearer " + key,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Prefer: "return=representation"
-      },
+      headers: restHeaders(key),
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     const text = await response.text();
@@ -65,7 +91,10 @@ export function createLiveDeps(options = {}) {
 
   async function verifyTurnstile(token, ip, action) {
     const secret = envGet(env, "TURNSTILE_SECRET_KEY");
-    if (!secret || typeof token !== "string" || token.length < 10 || token.length > 4096) return false;
+    // No widget yet: the public site does not send cloud writes until the
+    // site key exists. Direct calls are allowed only while this secret is unset.
+    if (!secret) return true;
+    if (typeof token !== "string" || token.length < 10 || token.length > 4096) return false;
     const form = new URLSearchParams();
     form.set("secret", secret);
     form.set("response", token);

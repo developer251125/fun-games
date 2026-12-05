@@ -1,5 +1,5 @@
 import { normalizeRecoveryCode, validateName } from "./names.js";
-import { escapeHtml, gameSlugFromPath, inspectConfig } from "./safe-config.js";
+import { apiKeyHeaders, escapeHtml, gameSlugFromPath, inspectConfig } from "./safe-config.js";
 
 export const STORAGE_KEY = "fun-games.v1";
 export { gameSlugFromPath };
@@ -153,11 +153,10 @@ export function createFunGames(env = {}) {
     const base = String(config.supabaseUrl || "").replace(/\/$/, "");
     const response = await fetchTimeout(fetchImpl, base + "/functions/v1/" + name, {
       method: "POST",
-      headers: {
+      headers: apiKeyHeaders(config.supabaseAnonKey, {
         "Content-Type": "application/json",
-        apikey: config.supabaseAnonKey,
-        Authorization: "Bearer " + config.supabaseAnonKey
-      },
+        Accept: "application/json"
+      }),
       body: JSON.stringify(payload)
     });
     let data = {};
@@ -436,17 +435,13 @@ export function createFunGames(env = {}) {
     const slug = String(gameSlug || "");
     const size = Math.max(1, Math.min(50, Number(limit) || 10));
     if (!SLUG.test(slug)) return { scores: [], source: "local", message: "" };
-    if (status.mode === "cloud") {
+    if (status.reads === "cloud") {
       try {
         const base = String(config.supabaseUrl || "").replace(/\/$/, "");
         const url = base + "/rest/v1/scores?select=player_name,score,updated_at&game_slug=eq." +
           encodeURIComponent(slug) + "&order=score.desc,updated_at.asc&limit=" + size;
         const response = await fetchTimeout(fetchImpl, url, {
-          headers: {
-            apikey: config.supabaseAnonKey,
-            Authorization: "Bearer " + config.supabaseAnonKey,
-            Accept: "application/json"
-          }
+          headers: apiKeyHeaders(config.supabaseAnonKey, { Accept: "application/json" })
         });
         if (!response.ok) throw new Error("leaderboard " + response.status);
         const rows = await response.json();
@@ -455,7 +450,7 @@ export function createFunGames(env = {}) {
           score: row.score,
           at: row.updated_at
         }));
-        return { scores, source: "cloud", message: "" };
+        return { scores, source: "cloud", message: status.mode === "cloud" ? "" : status.message };
       } catch {
         return {
           scores: localTop(slug, size),

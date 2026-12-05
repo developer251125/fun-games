@@ -104,87 +104,71 @@ Before Supabase and Turnstile are filled in, none of the cloud rules can be chec
 | `FunGames.gameSlug()` | The folder name under `games/`. |
 | `FunGames.forgetPlayer()` | Clears the name on this device only. |
 
-`config.js` is public. Leave the three strings empty until the steps below are done. Never put the Supabase service key or the Turnstile secret in that file. If a service key is pasted there by mistake, the site ignores it and keeps scores on the device.
+`config.js` is public. It now has the project URL and the publishable key (`sb_publishable_...`). The Turnstile site key is still empty, so the shared leaderboard can be read and new scores stay on this device. Never put a secret key (`sb_secret_...`) or the old service-role JWT in that file. If one is pasted there by mistake, the site ignores it and keeps scores on the device.
 
 ## Connect the score cloud
 
-Do these once. The site keeps working, with on-device scores, until the last step is pushed.
+The Supabase project exists, the SQL has been run, and `config.js` already has:
 
-### 1. Create a Supabase project
+- Project URL: `https://eoyhdgcarmxnqecarsgy.supabase.co`
+- Publishable key: the `sb_publishable_...` value (this replaced the old anon JWT)
+- Turnstile site key: still empty
 
-1. Sign in at <https://supabase.com> (the free plan is enough).
-2. New project. Pick a region close to you. Save the database password somewhere private.
-3. Wait until the project status is healthy.
-4. Open **Project Settings → API**.
-5. Copy the **Project URL**. It looks like `https://abcdefgh.supabase.co`.
-6. Copy the **anon public** key. Do not copy the service_role key or any key labeled secret.
+Supabase now has two public-safe names and two secret names:
 
-### 2. Run the SQL
+| Put in `config.js` | Keep off the website |
+| --- | --- |
+| Publishable key, `sb_publishable_...` | Secret key, `sb_secret_...` |
+| Old anon JWT, if you still have one | Old service-role JWT |
 
-1. In the project, open **SQL Editor → New query**.
-2. Paste the whole file `supabase/migrations/20261204120000_init.sql`.
-3. Run it.
+The publishable key can read the leaderboard. It cannot read player secrets or insert scores. That was checked against the live project.
 
-This creates `players`, `scores`, and `rate_limits`, turns on row level security, and lets the public anon key read leaderboard columns only. It cannot read token hashes or write rows. Writes happen in the Edge Functions, which use the service role on the server.
+While `turnstileSiteKey` is empty, this website reads the shared board and saves new names and scores on the device. It does not call the Edge Functions. On the server, Turnstile is required only after `TURNSTILE_SECRET_KEY` is set. Before that secret exists, a direct call to a deployed function would skip the check, so set the secret in the same sitting as the deploy.
 
-### 3. Create the Turnstile widget
+### 1. Create the Turnstile widget
 
-1. Open the Cloudflare dashboard → **Turnstile** → **Add widget**. Direct link pattern: <https://dash.cloudflare.com/> then Turnstile.
+1. Open the Cloudflare dashboard → **Turnstile** → **Add widget**.
 2. Widget name: `Fun Games`.
 3. Add the hostname `developer251125.github.io`.
 4. Add `localhost` too if you want to test the cloud from your computer.
 5. Widget mode: **Managed**.
-6. Copy the **site key**. It is public. It goes in `config.js`.
+6. Copy the **site key**. It is public. It goes in `config.js` later.
 7. Copy the **secret key**. It stays in Supabase. It must not go in `config.js` or in git.
 
-### 4. Set secrets and deploy the functions
+### 2. Set secrets and deploy the functions
 
 Install the Supabase CLI if you do not have it: <https://supabase.com/docs/guides/cli>
 
-From this folder, with your project ref (the letters in the Project URL):
+Do not set `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` yourself. Supabase injects them. The functions use `SUPABASE_SECRET_KEYS` (the `default` secret key) when it is present, and otherwise `SUPABASE_SERVICE_ROLE_KEY`.
+
+Publishable keys are not JWTs, so the gateway's JWT check has to be off. `supabase/config.toml` sets `verify_jwt = false`, and the deploy command repeats it with `--no-verify-jwt`.
 
 ```bash
 npx supabase login
-npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase link --project-ref eoyhdgcarmxnqecarsgy
 npx supabase secrets set \
   TURNSTILE_SECRET_KEY="paste-the-turnstile-secret" \
   TOKEN_PEPPER="$(openssl rand -hex 32)" \
   GAMES_MANIFEST_URL="https://developer251125.github.io/fun-games/games.json" \
   TURNSTILE_ALLOWED_HOSTS="developer251125.github.io,localhost,127.0.0.1"
-npx supabase functions deploy claim-name
-npx supabase functions deploy submit-score
-npx supabase functions deploy recover-name
+npx supabase functions deploy claim-name --no-verify-jwt
+npx supabase functions deploy submit-score --no-verify-jwt
+npx supabase functions deploy recover-name --no-verify-jwt
 ```
 
-`TOKEN_PEPPER` is a long random string used when hashing device secrets. Do not commit it. Supabase already gives the functions `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. You do not set those yourself, and you do not put them in the website.
-
-`supabase/config.toml` sets `verify_jwt = false` because players do not have Supabase logins. Each function checks the device secret itself.
+`TOKEN_PEPPER` is a long random string used when hashing device secrets. Do not commit it.
 
 When you add a new game later, you do not redeploy the functions. They read `maxScore` from the published `games.json` (and fall back to Math Land's cap of 200 if that file cannot be fetched).
 
-### 5. Fill in config.js
+### 3. Add the Turnstile site key
 
-```js
-window.FUN_GAMES_CONFIG = {
-  supabaseUrl: "https://abcdefgh.supabase.co",
-  supabaseAnonKey: "the-anon-public-key",
-  turnstileSiteKey: "the-turnstile-site-key"
-};
-```
+In `config.js`, set `turnstileSiteKey` to the site key from step 1. Leave the URL and publishable key as they are. Commit and push.
 
-Commit and push that file. The anon key and the Turnstile site key are meant to be public. The service key and the Turnstile secret are not in this file.
+After that push, new names and scores go to the shared board. The site key is public. The Turnstile secret is not.
 
-### 6. Turn on GitHub Pages
+### Pages
 
-The workflow is already in `.github/workflows/pages.yml`. GitHub will not publish it until Pages is set to **GitHub Actions**. That switch cannot be flipped from the repo files.
-
-1. Open <https://github.com/developer251125/fun-games/settings/pages>
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. If that choice is missing, push this repo first, then open the setting again.
-4. Open the **Actions** tab. The workflow **Publish to GitHub Pages** should run on the push to `main` and finish green.
-5. The site is <https://developer251125.github.io/fun-games/>
-
-If the deploy job says it cannot find the Pages site or the `github-pages` environment, the source is not GitHub Actions yet. Fix step 2 and re-run the workflow from the Actions tab.
+The site is already published at <https://developer251125.github.io/fun-games/> from GitHub Actions. A push to `main` updates it.
 
 ## What gets published
 
@@ -194,7 +178,8 @@ The workflow builds `dist/` and deploys that folder. It includes the home page, 
 
 - The home page says the games list is missing. Run `node scripts/build-manifest.mjs`, or open the site through the local server, not as a file.
 - A new game does not appear. The folder name must be a slug, and `game.json` needs title, description, author, maxScore, and an emoji or thumbnail. The Actions log prints the reason.
-- Names save but the banner still says scores stay on this device. One of the three `config.js` values is empty, or the anon key was actually the secret service key.
+- The banner says new scores stay on this device. That is expected until `turnstileSiteKey` is filled in. The shared board can still load.
+- Names save on the device even after Turnstile is added. `config.js` may contain a secret key instead of the publishable key, or the functions were deployed without `--no-verify-jwt`.
 - Claim or score says the check failed. The Turnstile secret, site key, or hostname does not match. The widget hostname must be `developer251125.github.io`.
 - A fair score is rejected. Raise `maxScore` in that game's `game.json` to the real maximum, push, and wait for the functions' five-minute cache.
 - "That name belongs to another player." Use the recovery code, or pick a different spelling.

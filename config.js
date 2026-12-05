@@ -1,16 +1,18 @@
 /* Fun Games public config.
-   Leave every value as an empty string until Supabase and Turnstile are ready.
-   Scores then stay on this device.
+   supabaseUrl is the project URL.
+   supabaseAnonKey is the publishable key. It is safe on the public site.
+   turnstileSiteKey stays empty until the Turnstile widget exists.
+   Until then, the shared leaderboard can be read, and new scores stay on this device.
 
-   When you are ready, fill in ONLY public values:
-   - supabaseUrl: Project URL, like https://abcdefgh.supabase.co
-   - supabaseAnonKey: the anon public key (never the secret service key)
-   - turnstileSiteKey: the Turnstile site key (never the secret Turnstile key)
-
-   Secret keys belong in Supabase's secret store, not in this file.
-   This file is published on the internet. */
+   Never put a secret key in this file. Secret keys and the old long service
+   key belong in Supabase's own secret store, not in git. */
 window.FUN_GAMES_CONFIG = {
   supabaseUrl: "https://eoyhdgcarmxnqecarsgy.supabase.co",
+<<<<<<< HEAD
   supabaseAnonKey: "0x4AAAAAAGfkzDRsyLdrEiEO",
   turnstileSiteKey: "0x4AAAAAAGfkzNqNI5B37_VkFnlFKBJV_7Q"
+=======
+  supabaseAnonKey: "sb_publishable_sva7nrSqlONIIAku0Wvz6w_Cqi67wWJ",
+  turnstileSiteKey: ""
+>>>>>>> 17943cc (Use the Supabase publishable key for leaderboard reads)
 };
