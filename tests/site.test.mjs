@@ -57,10 +57,19 @@ test("the database lets visitors read the leaderboard and nothing else", () => {
   assert.match(sql, /force row level security/i);
   assert.match(sql, /grant select \(game_slug, player_name, score, updated_at\)/i);
   assert.match(sql, /revoke all on function public\.bump_rate_limit\(text, integer, integer\) from anon/i);
-  assert.match(sql, /to service_role/i);
-  assert.doesNotMatch(sql, /grant insert/i);
-  assert.doesNotMatch(sql, /grant update/i);
-  assert.doesNotMatch(sql, /grant delete/i);
+  assert.match(sql, /grant execute on function public\.bump_rate_limit\(text, integer, integer\) to service_role/i);
+  assert.match(sql, /grant select, insert, update, delete on table public\.players, public\.scores, public\.rate_limits to service_role/i);
+  assert.doesNotMatch(sql, /grant (insert|update|delete)[^;]*to (anon|authenticated|public)/i);
+});
+
+test("service_role DML grants are repeated for databases that already ran init", () => {
+  const init = fs.readFileSync(path.join(root, "supabase/migrations/20261204120000_init.sql"), "utf8");
+  const grant = fs.readFileSync(path.join(root, "supabase/migrations/20261205180000_grant_service_role_dml.sql"), "utf8");
+  const statement = "grant select, insert, update, delete on table public.players, public.scores, public.rate_limits to service_role;";
+  assert.ok(init.includes(statement));
+  assert.ok(grant.includes(statement));
+  assert.match(grant, /grant usage, select on all sequences in schema public to service_role;/);
+  assert.doesNotMatch(grant, /insert into|update public|delete from/i);
 });
 
 test("bump_rate_limit qualifies hits so it does not clash with the output column", () => {

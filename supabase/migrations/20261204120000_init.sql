@@ -5,8 +5,10 @@
 --   * anon and authenticated can SELECT leaderboard columns on scores only.
 --   * They cannot read player tokens, recovery hashes, or rate-limit rows.
 --   * They cannot insert, update, or delete anything.
---   * Edge Functions use the service role (bypasses RLS) after they check
---     the player's secret token. Only hashes of those secrets are stored.
+--   * Edge Functions use the service role after they check the player's
+--     secret token. service_role bypasses RLS, but a new Supabase project
+--     does not grant it table writes. Those grants are explicit below.
+--     Only hashes of the device secrets are stored.
 
 create extension if not exists pgcrypto;
 
@@ -66,6 +68,12 @@ revoke all on table public.rate_limits from public, anon, authenticated;
 
 grant select (game_slug, player_name, score, updated_at)
   on table public.scores to anon, authenticated;
+
+-- New projects give service_role only REFERENCES, TRIGGER, and TRUNCATE
+-- on tables created in the SQL editor. DML has to be granted by name.
+-- These tables use gen_random_uuid(), so they create no sequences.
+grant select, insert, update, delete on table public.players, public.scores, public.rate_limits to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- Fixed window. Allows p_limit hits, then refuses until the window ends.
 -- Same rule as supabase/functions/_shared/rate.js (applyRateLimit).

@@ -180,7 +180,7 @@ The workflow builds `dist/` and deploys that folder. It includes the home page, 
 - A new game does not appear. The folder name must be a slug, and `game.json` needs title, description, author, maxScore, and an emoji or thumbnail. The Actions log prints the reason.
 - The banner says new scores stay on this device. That is expected until `turnstileSiteKey` is filled in. The shared board can still load.
 - Names save on the device even after Turnstile is added. `config.js` may contain a secret key instead of the publishable key, or the functions were deployed without `--no-verify-jwt`.
-- Claim says "The score cloud hiccuped." Run `supabase/migrations/20261205174500_fix_bump_rate_limit_hits.sql` in the SQL editor. No function redeploy is needed. The first migration's rate-limit function used an unqualified `hits` column, which clashes with the function's own output column.
+- Claim says "The score cloud hiccuped." Run `supabase/migrations/20261205174500_fix_bump_rate_limit_hits.sql` in the SQL editor if the logs say `hits` is ambiguous. If the logs say `permission denied for table players`, run `supabase/migrations/20261205180000_grant_service_role_dml.sql`. Neither one needs a function redeploy. The live project already has both.
 - Claim or score says the check failed. The Turnstile secret, site key, or hostname does not match. The widget hostname must be `developer251125.github.io`.
 - A fair score is rejected. Raise `maxScore` in that game's `game.json` to the real maximum, push, and wait for the functions' five-minute cache.
 - "That name belongs to another player." Use the recovery code, or pick a different spelling.
