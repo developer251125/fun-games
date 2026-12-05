@@ -66,6 +66,7 @@ function cssText() {
 .fg-board ol{list-style:none;margin:0;padding:0}
 .fg-board li{display:flex;justify-content:space-between;gap:8px;background:#fff;border:3px solid #2b2350;border-radius:999px;padding:6px 12px;margin-top:6px;font-weight:700}
 .fg-note{text-align:center;font-size:15px;margin:8px 0 0}
+.fg-turnstile-host{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:60}
 @media (min-width:700px){.fg-modal{align-items:center}}
 `;
 }
@@ -164,36 +165,50 @@ export function createFunGames(env = {}) {
     return { status: response.status, data };
   }
 
+  function turnstileMount(container) {
+    const usable = container && container !== doc.body && container !== doc.documentElement;
+    if (usable) return { host: container, owned: false };
+    const host = doc.createElement("div");
+    host.className = "fg-turnstile-host";
+    (doc.body || doc.documentElement).appendChild(host);
+    return { host, owned: true };
+  }
+
   async function turnstileToken(action, container) {
     if (typeof env.getTurnstileToken === "function") return env.getTurnstileToken(action);
     if (!doc || !config.turnstileSiteKey) throw new Error("turnstile");
     await loadTurnstile(doc);
     const turnstile = doc.defaultView ? doc.defaultView.turnstile : globalThis.turnstile;
     if (!turnstile) throw new Error("turnstile");
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const finish = (fn, value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        fn(value);
-      };
-      const timer = setTimeout(() => finish(reject, new Error("turnstile")), 20000);
-      try {
-        const widgetId = turnstile.render(container, {
-          sitekey: config.turnstileSiteKey,
-          size: "flexible",
-          appearance: "interaction-only",
-          execution: "execute",
-          callback: (token) => finish(resolve, token),
-          "error-callback": () => finish(reject, new Error("turnstile")),
-          "timeout-callback": () => finish(reject, new Error("turnstile"))
-        });
-        turnstile.execute(widgetId, { action });
-      } catch (err) {
-        finish(reject, err);
-      }
-    });
+    const mounted = turnstileMount(container);
+    try {
+      return await new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => finish(reject, new Error("turnstile")), 20000);
+        function finish(fn, value) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn(value);
+        }
+        try {
+          const widgetId = turnstile.render(mounted.host, {
+            sitekey: config.turnstileSiteKey,
+            size: "flexible",
+            appearance: "interaction-only",
+            execution: "execute",
+            callback: (token) => finish(resolve, token),
+            "error-callback": () => finish(reject, new Error("turnstile")),
+            "timeout-callback": () => finish(reject, new Error("turnstile"))
+          });
+          turnstile.execute(widgetId, { action });
+        } catch (err) {
+          finish(reject, err);
+        }
+      });
+    } finally {
+      if (mounted.owned && mounted.host.remove) mounted.host.remove();
+    }
   }
 
   function openDialog() {
@@ -401,7 +416,7 @@ export function createFunGames(env = {}) {
     if (status.mode !== "cloud" || !player.token) return localResult();
 
     try {
-      const token = await turnstileToken("score", doc && doc.body);
+      const token = await turnstileToken("score", null);
       const result = await cloudPost("submit-score", {
         gameSlug: slug,
         score: whole,
@@ -455,26 +470,62 @@ export function createFunGames(env = {}) {
         return {
           scores: localTop(slug, size),
           source: "local",
-          message: "Showing scores from this device. The shared board could not be reached."
+          message: "The leaderboard could not be loaded. Showing scores from this device."
         };
       }
     }
-    return { scores: localTop(slug, size), source: "local", message: status.message };
+    return { scores: localTop(slug, size), source: "local", message: "" };
+  }
+
+  function paintBoardMessage(element, message) {
+    if (!element) return;
+    ensureStyle();
+    element.innerHTML = '<section class="fg-board" aria-live="polite" aria-label="Top players"><h2>🏆 Top players</h2><p class="fg-note">' +
+      escapeHtml(message) + "</p></section>";
   }
 
   function mountLeaderboard(element, gameSlug, limit = 10) {
     if (!element) return Promise.resolve();
-    ensureStyle();
-    element.innerHTML = '<section class="fg-board"><h2>🏆 Top players</h2><p class="fg-note">Loading scores…</p></section>';
+    paintBoardMessage(element, "Loading scores…");
     return getTopScores(gameSlug, limit).then((result) => {
       const items = (result.scores || []).map((row, index) =>
         `<li><span>${index + 1}. ${escapeHtml(row.name)}</span><span>${escapeHtml(row.score)}</span></li>`
       ).join("");
-      const empty = items ? "" : "<p class=\"fg-note\">No scores yet. You could be first!</p>";
+      const empty = items ? "" : '<p class="fg-note">No scores yet. You could be first!</p>';
       const note = result.message ? `<p class="fg-note">${escapeHtml(result.message)}</p>` : "";
-      element.innerHTML = `<section class="fg-board" aria-label="Top players"><h2>🏆 Top players</h2><ol>${items}</ol>${empty}${note}</section>`;
+      element.innerHTML = `<section class="fg-board" aria-live="polite" aria-label="Top players"><h2>🏆 Top players</h2><ol>${items}</ol>${empty}${note}</section>`;
       return result;
+    }, () => {
+      paintBoardMessage(element, "The leaderboard could not be loaded.");
     });
+  }
+
+  function scrollIntoView(element) {
+    if (!element || typeof element.scrollIntoView !== "function") return;
+    try { element.scrollIntoView({ block: "center" }); } catch { /* older browsers */ }
+  }
+
+  // Sets the saving message immediately, then fills in the result and the board.
+  function publishScore(note, board, slug, score, limit = 5) {
+    if (note) note.textContent = "Saving…";
+    paintBoardMessage(board, "Saving your score…");
+    scrollIntoView(note || board);
+    return (async () => {
+      let result;
+      try {
+        result = await saveScore(slug, score);
+      } catch {
+        result = { ok: false, stored: "skipped", message: "That score could not be saved." };
+      }
+      if (note) note.textContent = (result && result.message) || "That score could not be saved.";
+      scrollIntoView(note || board);
+      try {
+        await mountLeaderboard(board, slug, limit);
+      } catch {
+        paintBoardMessage(board, "The leaderboard could not be loaded.");
+      }
+      return result;
+    })();
   }
 
   function gameSlug() {
@@ -484,6 +535,7 @@ export function createFunGames(env = {}) {
 
   return {
     saveScore,
+    publishScore,
     getTopScores,
     mountLeaderboard,
     ensurePlayer,

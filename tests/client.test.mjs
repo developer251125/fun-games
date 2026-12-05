@@ -48,6 +48,57 @@ test("without cloud settings, scores stay on this device and keep the best", asy
   assert.equal(skipped.stored, "skipped");
 });
 
+test("publishScore shows Saving immediately, then the message and the board", async () => {
+  const storage = memoryStorage();
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    v: 1,
+    player: { name: "Muzammil", key: "muzammil", token: null, mode: "local" },
+    localNames: { muzammil: "Muzammil" },
+    localScores: {}
+  }));
+  const games = createFunGames({
+    localStorage: storage,
+    config: {},
+    fetch: async () => { throw new Error("offline"); }
+  });
+  const note = { textContent: "" };
+  const board = { innerHTML: "" };
+  const pending = games.publishScore(note, board, "math-land", 180, 5);
+  assert.equal(note.textContent, "Saving…");
+  assert.match(board.innerHTML, /Saving your score/);
+  const result = await pending;
+  assert.match(result.message, /saved on this device/i);
+  assert.match(note.textContent, /saved on this device/i);
+  assert.match(board.innerHTML, /Muzammil/);
+  assert.match(board.innerHTML, /180/);
+});
+
+test("a failed leaderboard read is shown on the board", async () => {
+  const storage = memoryStorage();
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    v: 1,
+    player: { name: "Muzammil", key: "muzammil", token: "token-token-token-token", mode: "cloud" },
+    localNames: {},
+    localScores: { "math-land": { muzammil: { name: "Muzammil", score: 10, at: "2026-12-05T00:00:00.000Z" } } }
+  }));
+  const games = createFunGames({
+    localStorage: storage,
+    config: {
+      supabaseUrl: "https://eoyhdgcarmxnqecarsgy.supabase.co",
+      supabaseAnonKey: "sb_publishable_example",
+      turnstileSiteKey: "site-key"
+    },
+    getTurnstileToken: async () => { throw new Error("turnstile"); },
+    fetch: async () => { throw new Error("offline"); }
+  });
+  const note = { textContent: "" };
+  const board = { innerHTML: "" };
+  await games.publishScore(note, board, "math-land", 20, 5);
+  assert.match(note.textContent, /could not be reached/i);
+  assert.match(board.innerHTML, /could not be loaded/i);
+  assert.match(board.innerHTML, /Muzammil/);
+});
+
 test("a cloud player posts through the edge handler and reads the leaderboard", async () => {
   const deps = createMemoryDeps();
   const claimResponse = await handleClaimRequest(new Request("https://fn.test/", {

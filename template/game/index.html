@@ -23,6 +23,7 @@
   <div class="row"><span>Time <b id="time">15</b></span><span>Score <b id="score">0</b></span></div>
   <p><button type="button" id="star" aria-label="Tap the star">⭐</button></p>
   <p id="done"></p>
+  <p id="scoreNote"></p>
   <div id="board"></div>
 </main>
 <!-- Keep these two lines. They load the shared name and score helper. -->
@@ -57,11 +58,8 @@ function startStarTap() {
     done.textContent = "Time! " + name + " got " + score + ".";
     // Folder name under games/ is the slug. gameSlug() reads it for you.
     var slug = window.FunGames && FunGames.gameSlug() || "my-game";
-    if (window.FunGames) {
-      FunGames.saveScore(slug, score).then(function (result) {
-        if (result && result.message) done.textContent += " " + result.message;
-        FunGames.mountLeaderboard(document.getElementById("board"), slug, 5);
-      });
+    if (window.FunGames && FunGames.publishScore) {
+      FunGames.publishScore(document.getElementById("scoreNote"), document.getElementById("board"), slug, score, 5);
     }
   }
 

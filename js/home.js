@@ -20,10 +20,13 @@ function safeThumb(slug, thumbnail) {
 function scoreList(result) {
   if (!result) return '<p class="empty-score">Loading scores…</p>';
   const scores = result.scores || [];
-  if (!scores.length) return '<p class="empty-score">No scores yet. You could be first!</p>';
-  return "<ol class=\"tops\">" + scores.map((row, index) =>
-    "<li><span>" + (index + 1) + ". " + escapeHtml(row.name) + "</span><span>" + escapeHtml(row.score) + "</span></li>"
-  ).join("") + "</ol>";
+  const list = scores.length
+    ? "<ol class=\"tops\">" + scores.map((row, index) =>
+      "<li><span>" + (index + 1) + ". " + escapeHtml(row.name) + "</span><span>" + escapeHtml(row.score) + "</span></li>"
+    ).join("") + "</ol>"
+    : '<p class="empty-score">No scores yet. You could be first!</p>';
+  const note = result.message ? '<p class="empty-score">' + escapeHtml(result.message) + "</p>" : "";
+  return list + note;
 }
 
 function card(game, result, index) {
@@ -31,15 +34,12 @@ function card(game, result, index) {
   const face = thumb
     ? '<img src="' + escapeHtml(thumb) + '" alt="">'
     : escapeHtml(game.emoji || "🎮");
-  const note = result && result.message && result.source === "local" && window.FunGames.status.mode === "cloud"
-    ? '<p class="empty-score">Scores from this device</p>'
-    : "";
   return '<a class="card" data-slug="' + escapeHtml(game.slug) + '" href="games/' + escapeHtml(game.slug) + '/">' +
     '<div class="face" style="background:' + COLORS[index % COLORS.length] + '">' + face + "</div>" +
     "<h2>" + escapeHtml(game.title) + "</h2>" +
     "<p>" + escapeHtml(game.description || "") + "</p>" +
     '<p class="by">Made by ' + escapeHtml(game.author || "a friend") + "</p>" +
-    scoreList(result) + note +
+    scoreList(result) +
     '<p class="play">Play →</p></a>';
 }
 
@@ -61,7 +61,11 @@ async function showGames() {
   }
   grid.innerHTML = games.map((game, index) => card(game, null, index)).join("");
   const lists = await Promise.all(games.map((game) =>
-    window.FunGames.getTopScores(game.slug, 3).catch(() => ({ scores: [], source: "local", message: "" }))
+    window.FunGames.getTopScores(game.slug, 3).catch(() => ({
+    scores: [],
+    source: "local",
+    message: "The leaderboard could not be loaded."
+  }))
   ));
   grid.innerHTML = games.map((game, index) => card(game, lists[index], index)).join("");
 }

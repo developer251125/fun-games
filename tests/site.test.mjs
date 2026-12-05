@@ -38,7 +38,7 @@ test("manifest rules reject a bad folder and ignore private ones", () => {
 
 test("Math Land asks for the player name and saves the finish score", () => {
   const html = fs.readFileSync(path.join(root, "games/math-land/index.html"), "utf8");
-  assert.match(html, /FunGames\.saveScore\('math-land', score\)/);
+  assert.match(html, /FunGames\.publishScore\(note, board, 'math-land', score, 5\)/);
   assert.match(html, /ensurePlayer/);
   assert.match(html, /shared\/scores\.js/);
   assert.doesNotMatch(html, /const NAME\s*=\s*['"]Muzammil['"]/);

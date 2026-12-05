@@ -245,15 +245,12 @@ function finish(){
   $('#endmsg').textContent=m;show('end');
   if(st>=2){sfx.win();confetti(200,innerWidth/2,innerHeight/3);setTimeout(()=>confetti(150,innerWidth*.25,innerHeight/2),400);setTimeout(()=>confetti(150,innerWidth*.75,innerHeight/2),700)}else sfx.good();
   say(m);
-  if (window.FunGames && typeof window.FunGames.saveScore === 'function') {
-    window.FunGames.saveScore('math-land', score).then(function (result) {
-      var note = document.getElementById('scoreNote');
-      if (note && result && result.message) note.textContent = result.message;
-      var board = document.getElementById('board');
-      if (board && typeof window.FunGames.mountLeaderboard === 'function') {
-        window.FunGames.mountLeaderboard(board, 'math-land', 5);
-      }
-    }).catch(function () {});
+  var note = document.getElementById('scoreNote');
+  var board = document.getElementById('board');
+  if (window.FunGames && typeof window.FunGames.publishScore === 'function') {
+    window.FunGames.publishScore(note, board, 'math-land', score, 5);
+  } else if (note) {
+    note.textContent = 'Score not saved.';
   }
 }
 
